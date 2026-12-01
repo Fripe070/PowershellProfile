@@ -1,19 +1,17 @@
-This repo is meant for private use, and is not recoanended to be used by anyone else.
+# Fripe's PowerShell profile
 
-## Instalation
-Clone this repository into the parent folder of your powershell profile.
-Once the repo is cloned, you should add the following to your powershell profile:
-```ps1
-foreach ($file in Join-Path -Path $PSScriptRoot -ChildPath PowershellProfile\ | Get-ChildItem -Filter *.ps1) {
-    . $file.FullName
-}
-```
-You can open your powershell profile by running `notepad.exe $PROFILE`
+My PowerShell profile, as a module. Made for me, so use it at your own risk.
 
-### I am lazy
+Run `funcs` to see what it adds and `refresh` to reload after editing.
+
+## Install
+Clone it next to your profile and import it from `$PROFILE`:
 ```ps1
-git clone https://github.com/Fripe070/PowershellProfile "$(Split-Path -parent $profile | Join-Path -ChildPath FripePowershellProfile\)" && Add-Content -Path $PROFILE -Value "`nforeach (`$file in Join-Path -Path `$PSScriptRoot -ChildPath FripePowershellProfile\ | Get-ChildItem -Filter *.ps1) {`n    . `$file.FullName`n}"
+git clone https://github.com/Fripe070/PowershellProfile "$(Split-Path $PROFILE)\FripePowershellProfile"
+Add-Content $PROFILE 'Import-Module (Join-Path $PSScriptRoot FripePowershellProfile\FripePowershellProfile.psm1)'
 ```
 
-
- 
+## Layout
+- `public/` commands, with their aliases at the bottom of each file
+- `private/` helpers that aren't exported
+- `config/` prompt and PSReadLine

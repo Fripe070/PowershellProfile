@@ -1,41 +1,31 @@
 $env:VIRTUAL_ENV_DISABLE_PROMPT = 1
+
+$script:IsAdmin = $IsWindows -and ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+
 function Prompt {
-    $LastWasSuccessCopy = $?
-    
-    $added = $false
-    if (Test-Path variable:/PSDebugContext) { # Check if debug prompt
-        Write-Host ('🛠️') -NoNewLine -ForegroundColor Grey
-        $added = $true
-    }
-    $isAdmin = ([Security.Principal.WindowsPrincipal] `
-                [Security.Principal.WindowsIdentity]::GetCurrent() `
-               ).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if ($isAdmin) {
-        Write-Host ('⚡') -NoNewLine -ForegroundColor Yellow
-        $added = $true
-    }
-    $isReadOnly = ((Get-Item (Get-Location)).Attributes -band [System.IO.FileAttributes]::ReadOnly) -eq $true
-    if ($isReadOnly) {
-        Write-Host ('🔒') -NoNewLine -ForegroundColor DarkGray
-        $added = $true
-    }
-    if ($added) {
-        Write-Host " " -NoNewLine
-    }
+    $success = $?
+    $s = $PSStyle
+    $out = [System.Text.StringBuilder]::new()
 
-    Write-Host (Get-Location) -NoNewLine -ForegroundColor Blue
-    
-    $branchName = $(git rev-parse --abbrev-ref HEAD)
-    if ($branchName) {
-        Write-Host (" ($branchName)") -NoNewLine -ForegroundColor Red
+    $badges = ''
+    if (Test-Path variable:/PSDebugContext) { $badges += '🛠️' }
+    if ($script:IsAdmin) { $badges += "$($s.Foreground.Yellow)⚡$($s.Reset)" }
+    $inFileSystem = $PWD.Provider.Name -eq 'FileSystem'
+    if ($inFileSystem -and ((Get-Item -LiteralPath $PWD.ProviderPath -Force -ErrorAction Ignore).Attributes -band [IO.FileAttributes]::ReadOnly)) {
+        $badges += '🔒'
     }
-    if ($null -ne $env:VIRTUAL_ENV) { 
-        Write-Host (" (venv)") -NoNewLine -ForegroundColor Blue
-    }
+    if ($badges) { [void]$out.Append("$badges ") }
 
-    Write-Host " " -NoNewLine
-    Write-Host ("$" * ($nestedPromptLevel)) -ForegroundColor White -NoNewLine
-    Write-Host "$" -ForegroundColor (&{If($LastWasSuccessCopy) {"White"} Else {"Red"}}) -NoNewLine
+    [void]$out.Append("$($s.Foreground.Blue)$($PWD.Path)$($s.Reset)")
 
-    return " "
+    # The prompt must never throw, or the shell becomes unusable
+    $branch = if ($inFileSystem) { try { Get-GitBranch } catch {} }
+    if ($branch) { [void]$out.Append(" $($s.Foreground.Red)($branch)$($s.Reset)") }
+    if ($env:VIRTUAL_ENV) { [void]$out.Append(" $($s.Foreground.Blue)(venv)$($s.Reset)") }
+
+    $color = if ($success) { $s.Foreground.White } else { $s.Foreground.Red }
+    [void]$out.Append(" $($s.Foreground.White)$('$' * $nestedPromptLevel)$color`$$($s.Reset) ")
+    $out.ToString()
 }

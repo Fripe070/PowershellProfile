@@ -1,47 +1,56 @@
 function Add-GitChanges {
-    git add $args
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+    git add @args
 }
 
 function Get-GitStatus {
-    git status $args
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+    git status @args
 }
 
 function Copy-GitRepo {
-    git clone $args
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+    git clone @args
 }
 
 function Copy-GitRepoCd {
-    Copy-GitRepo $args 2>&1 | Tee-Object -Variable cloneOutput
-    if ($LASTEXITCODE -eq 0) {
-        $repoName = ($cloneOutput | Select-String -Pattern "Cloning into '(.+)'\.\.\." | ForEach-Object { $_.Matches[0].Groups[1].Value })
-        if ($repoName) {
-            Set-Location $repoName
-            Write-Host "Moved into cloned repository $repoName" -ForegroundColor Green
-        } else {
-            Write-Host "Could not determine repository directory from clone output:`n$cloneOutput" -ForegroundColor Yellow
-        }
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+
+    $dir = $null
+    $LASTEXITCODE = 0
+    git clone @args 2>&1 | ForEach-Object {
+        Write-Host $_
+        if ("$_" -match "Cloning into (?:bare repository )?'(.+)'") { $dir = $Matches[1] }
     }
+    if ($LASTEXITCODE -ne 0) { return }
+
+    if ($dir -and (Test-Path -LiteralPath $dir -PathType Container)) { Set-Location -LiteralPath $dir }
+    else { Write-Warning "Cloned, but couldn't tell which folder to enter" }
 }
 
 function Sync-ChildRepos {
-    Get-ChildItem -Directory | ForEach-Object {
-        if (Test-Path (Join-Path $_.FullName ".git")) {
-            Write-Host "Pulling changes in $($_)"
-            & git -C $_.FullName pull
-        }
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+    Get-ChildItem -Directory | Where-Object { Test-Path (Join-Path $_.FullName '.git') } | ForEach-Object {
+        Write-Host "Pulling $($_.Name)" -ForegroundColor Cyan
+        git -C $_.FullName pull --ff-only
     }
 }
 
 function Add-GitRepo {
-    param ( $REMOTE )
-    if (-not $REMOTE) {
-        Write-Host "No remote provided. Exiting."
-        return
-    }
-    git init
+    param ( [Parameter(Mandatory)][string]$Remote )
+    if (-not (Assert-Command git -Install 'winget install Git.Git')) { return }
+    if (Test-Path .git) { Write-Error "Already a git repository"; return }
+    git init -b main
     git add -A
     git commit -m "Initial commit"
-    git branch -M main
-    git remote add origin $REMOTE
+    git remote add origin $Remote
     git push -u origin main
 }
+
+Set-Alias -Name gita -Description "Alias for 'git add'" -Value Add-GitChanges
+Set-Alias -Name gits -Description "Alias for 'git status'" -Value Get-GitStatus
+Set-Alias -Name gitc -Description "Alias for 'git clone'" -Value Copy-GitRepo
+Set-Alias -Name gitcd -Description "Clones a git repo and cds into it" -Value Copy-GitRepoCd
+Set-Alias -Name newgit -Description "Initiates a new git repo and pushes it to the remote" -Value Add-GitRepo
+Set-Alias -Name syncall -Description "Runs git pull in all immediate child git repos" -Value Sync-ChildRepos
+Set-Alias -Name pullall -Description "Runs git pull in all immediate child git repos" -Value Sync-ChildRepos
